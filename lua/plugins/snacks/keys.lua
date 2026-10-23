@@ -2,7 +2,7 @@ local keys = {
   {
     "<leader>bd",
     function()
-      Snacks.bufdelete()
+      require("core.buffer_actions").close()
     end,
     desc = "Quit buffer",
   },

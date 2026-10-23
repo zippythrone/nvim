@@ -2,7 +2,7 @@ return {
   {
     "nvim-mini/mini.splitjoin",
     version = false,
-    keys = { "gs" },
+    keys = { { "gs", mode = { "n", "x" } } },
     opts = {
       mappings = {
         toggle = "gs",

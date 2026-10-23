@@ -1,9 +1,7 @@
 return {
   "folke/which-key.nvim",
   event = "VeryLazy",
-  dependencies = {
-    { "nvim-tree/nvim-web-devicons", enabled = false, opts = {} },
-  },
+  dependencies = { "nvim-mini/mini.icons" },
 
   opts = {
     sort = { "group" },

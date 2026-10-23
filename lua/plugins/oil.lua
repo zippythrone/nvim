@@ -2,7 +2,15 @@ return {
   "stevearc/oil.nvim",
   ---@module 'oil'
   ---@type oil.SetupOpts
-  opts = {},
+  opts = {
+    keymaps = {
+      -- Keep window/tmux navigation available inside Oil.
+      ["<C-h>"] = false,
+      ["<C-l>"] = false,
+      ["<C-x>"] = { "actions.select", opts = { horizontal = true } },
+      ["gR"] = "actions.refresh",
+    },
+  },
   keys = {
     {
       "<leader>o",
@@ -12,6 +20,6 @@ return {
       desc = "Oil",
     },
   },
-  dependencies = { { "nvim-mini/mini.icons", opts = {} } },
+  dependencies = { "nvim-mini/mini.icons" },
   lazy = false,
 }

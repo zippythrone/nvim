@@ -1,0 +1,90 @@
+# Neovim configuration
+
+Personal Lua configuration for Lua and Python development. Requires Neovim 0.12 or newer; validated with 0.12.6.
+
+## Setup
+
+Place this repository at `~/.config/nvim`, then start `nvim`. The first launch bootstraps lazy.nvim and installs configured plugins.
+
+- Install Git, `curl`, and `tar` for plugin and parser downloads.
+- Install Python 3 with `venv` and `pip` support for Mason's Pyrefly installation.
+- Install the `tree-sitter` CLI (0.26.1+) and a C compiler for parser builds.
+- Install `ripgrep` and `fd` for Snacks search and file picking.
+- Use a Nerd Font for the configured icons. Tmux pane navigation also needs the vim-tmux-navigator configuration on the tmux side.
+- Allow the initial plugin, Mason, and Blink binary downloads to finish, then restart Neovim.
+
+Mason manages `lua-language-server`, `pyrefly`, `ruff`, and `stylua`. The configuration requests them automatically; they can also be installed explicitly:
+
+```vim
+:MasonInstall lua-language-server pyrefly ruff stylua
+```
+
+## Layout and behavior
+
+| Path | Purpose |
+| --- | --- |
+| `init.lua` | Checks the Neovim version and loads the configuration. |
+| `lua/core/` | Editor options, shared mappings, and autocommands. |
+| `lua/config/lazy.lua` | Bootstraps lazy.nvim and imports plugin specifications. |
+| `lua/plugins/` | Individual plugin settings; Snacks has its own subdirectory. |
+| `after/lsp/` | Overrides for Neovim's native LSP configuration. |
+| `lazy-lock.json` | Records the exact managed plugin revisions. |
+
+Pyrefly provides Python language intelligence; Ruff supplies linting and fixes. BasedPyright is no longer configured. LuaLS receives Neovim-specific libraries only when its workspace is this configuration directory, so unrelated Lua projects retain their own settings.
+
+The Pyrefly override normalizes watcher directory URIs to work around Neovim 0.12's trailing-slash matching bug, keeping imports current after file changes and renames while preserving external dependency watches.
+
+Conform formats Lua with StyLua and Python with Ruff. Formatting is explicit through `<leader>cf`; there is no format-on-save hook.
+
+`<leader>cf` retains the configured two-space Lua style; StyLua LSP respects project configuration when present and editor indentation otherwise.
+
+Blink tracks stable `1.*` releases and uses the downloaded Rust fuzzy matcher with friendly-snippets and Neovim's native snippet engine. Treesitter ensures the Lua parser is installed, automatically installs other supported languages as needed, and enables highlighting through treesitter-modules. Tmux files use Neovim's bundled syntax highlighting.
+
+## Useful keys
+
+The leader is **Space**. These mappings apply in normal mode unless indicated otherwise.
+
+| Keys | Action |
+| --- | --- |
+| `jj` (insert) | Leave insert mode. |
+| `<leader>ff` / `<leader>fg` | Find files / search text. |
+| `<leader><leader>` / `<leader>bd` | Browse buffers / close the current buffer. |
+| `<leader>e` / `<leader>o` | Open Snacks explorer / Oil. |
+| `Ctrl-h/j/k/l` | Navigate windows and tmux panes, including from Oil. |
+| `<leader>wv` / `<leader>wh` | Create a vertical / horizontal split. |
+| `<leader>we` / `<leader>wx` | Equalize / close splits. |
+| `gd` | Find definitions through Snacks. |
+| `<leader>cr` / `<leader>ca` | LSP rename / code action. |
+| `<leader>cf` | Format the current buffer with Conform. |
+| `gs` (normal or visual, code buffers) | Split or join arguments. |
+| `Ctrl-y` (insert) | Accept the Blink completion. |
+| `Tab` / `Shift-Tab` (insert/select) | Navigate snippet stops; insert mode falls back to neotab pair navigation. |
+| `<leader>sk` / `<leader>sh` | Browse mappings / help pages. |
+| `<leader>td` / `<leader>th` / `<leader>tH` | Toggle diagnostics / Treesitter / Hardtime. |
+| `<leader>qq` / `<leader>qa` | Quit with unsaved-change confirmation / save all and quit. |
+
+Normal-mode `gs` detects the enclosing brackets. For visual `gs`, select exactly the bracketed expression, including both delimiters: put the cursor inside a Lua table and type `va{gs`.
+
+In Oil, `Enter` opens an entry, `Ctrl-x` opens it in a horizontal split, `Ctrl-s` opens it in a vertical split, `gR` refreshes, and `-` opens the parent directory. Use `g?` for Oil's full mapping list. `Ctrl-h` and `Ctrl-l` remain available for window navigation.
+
+`<leader>bd`, `<leader>qq`, and `<leader>qa` wait for Oil's file operations to finish. When any Oil directory has pending edits, `<leader>qq` offers a combined **Save all / Discard all / Cancel** choice covering all buffers. Canceling either confirmation keeps the edits open.
+
+Snacks explorer renaming uses Neovim's native rename helper to preserve loaded buffers. Renaming a modified file saves its current contents under the new filename; existing targets and source symbolic links are refused.
+
+## Updating
+
+1. Update Neovim through your system package manager before upgrading plugins that require a newer release.
+2. Run `:Lazy update` and wait for completion. Review and commit the resulting `lazy-lock.json` changes with configuration changes.
+3. Run `:MasonUpdate` to refresh package registries, then open `:Mason` and press `U` to update installed tools. `:MasonUpdate` alone does not update the tools.
+4. Parser updates run automatically through nvim-treesitter's `:TSUpdate` build hook. Run `:TSUpdate` manually when needed and wait for all builds to finish.
+5. Restart Neovim, wait for any Blink binary download, and run `:checkhealth` and `:LspInfo`. After using `<leader>cf` to load Conform, `:ConformInfo` shows formatter status.
+
+Use `:Lazy restore` to restore plugin revisions from `lazy-lock.json`. Mason tools and compiled parsers have separate state and are not restored by that command.
+
+Run the local regression checks from this repository after installing plugins:
+
+```sh
+NVIM_LOG_FILE=/tmp/nvim-buffer-actions.log nvim --headless -u NONE -i NONE -l tests/buffer_actions.lua
+NVIM_LOG_FILE=/tmp/nvim-snacks-rename.log nvim --headless -u NONE -i NONE -l tests/snacks_rename.lua
+NVIM_LOG_FILE=/tmp/nvim-pyrefly-watchers.log nvim --headless -u NONE -i NONE -l tests/pyrefly_watchers.lua
+```

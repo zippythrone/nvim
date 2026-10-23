@@ -1,0 +1,108 @@
+local M = {}
+
+local function fail(message)
+  Snacks.notify.error(message, { title = "Rename" })
+  return false
+end
+
+-- Check conflicts before asking servers to edit imports. The native helper also
+-- checks these immediately before moving the file.
+local function can_rename(from, to)
+  -- Native rename resolves the source's realpath and would move a symlink's
+  -- referent. Refuse links before servers can edit imports or buffers are saved.
+  local source_entry = vim.uv.fs_lstat(vim.fs.normalize(from))
+  if source_entry and source_entry.type == "link" then
+    return fail("Renaming symbolic links is not supported: " .. from)
+  end
+  local source = vim.uv.fs_realpath(from)
+  if not source then
+    return fail("Source does not exist: " .. from)
+  end
+  if vim.uv.fs_lstat(to) then
+    return fail("Target already exists: " .. to)
+  end
+  for parent in vim.fs.parents(to) do
+    if vim.uv.fs_lstat(parent) then
+      local entry = vim.uv.fs_stat(parent)
+      if not entry or entry.type ~= "directory" then
+        return fail("Target parent is not a directory: " .. parent)
+      end
+      break
+    end
+  end
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    local name = vim.api.nvim_buf_get_name(buf)
+    if vim.api.nvim_buf_is_loaded(buf) and (name == source or vim.startswith(name, source .. "/")) then
+      local target = vim.fn.bufnr(to .. name:sub(#source + 1))
+      if target >= 0 and vim.api.nvim_buf_is_loaded(target) then
+        return fail("Target already exists in a loaded buffer: " .. vim.api.nvim_buf_get_name(target))
+      end
+    end
+  end
+  return true
+end
+
+function M.setup()
+  -- Compatibility for Snacks 2.31 on Neovim 0.12: upstream uses deprecated LSP
+  -- calls and deletes modified source buffers. Remove when upstream fixes both.
+  local rename = Snacks.rename
+
+  rename._rename = function(from, to)
+    from, to = vim.fn.fnamemodify(from, ":p"), vim.fn.fnamemodify(to, ":p")
+    if not can_rename(from, to) then
+      return false
+    end
+    -- Keeps buffer numbers, views and edits; :saveas writes modified contents.
+    local ok, err = pcall(vim.lsp.util.rename, from, to)
+    if not ok then
+      return fail("Failed to rename file: " .. tostring(err))
+    end
+    return not vim.uv.fs_stat(from) and vim.uv.fs_stat(to) ~= nil
+  end
+
+  rename.on_rename_file = function(from, to, perform_rename)
+    if perform_rename and not can_rename(from, to) then
+      return
+    end
+    local changes = { files = { { oldUri = vim.uri_from_fname(from), newUri = vim.uri_from_fname(to) } } }
+    local clients, edits = vim.lsp.get_clients(), {}
+    for _, client in ipairs(clients) do
+      if client:supports_method("workspace/willRenameFiles") then
+        local response, err = client:request_sync("workspace/willRenameFiles", changes, 1000, 0)
+        if not response or response.err then
+          fail("LSP rename failed (" .. client.name .. "): " .. vim.inspect(err or response and response.err))
+          return
+        end
+        if type(response.result) == "table" then
+          edits[#edits + 1] = { edit = response.result, encoding = client.offset_encoding }
+        end
+      end
+    end
+    for _, edit in ipairs(edits) do
+      local ok, err = pcall(vim.lsp.util.apply_workspace_edit, edit.edit, edit.encoding)
+      if not ok then
+        fail("Could not apply LSP rename edits: " .. tostring(err))
+        return
+      end
+    end
+    if perform_rename then
+      local ok, err = pcall(perform_rename)
+      if not ok then
+        fail("Failed to rename file: " .. tostring(err))
+        return
+      end
+      -- Snacks' prompt callback does not return _rename's success value.
+      -- Verify the move before emitting didRenameFiles.
+      if vim.uv.fs_stat(from) or not vim.uv.fs_stat(to) then
+        return
+      end
+    end
+    for _, client in ipairs(clients) do
+      if client:supports_method("workspace/didRenameFiles") then
+        client:notify("workspace/didRenameFiles", changes)
+      end
+    end
+  end
+end
+
+return M

@@ -16,11 +16,13 @@ return {
       },
     },
   },
-  keys = {{
-    "<leader>cf",
-    function()
-      require('conform').format()
-    end,
-    desc = "LSP: format"
-  }}
+  keys = {
+    {
+      "<leader>cf",
+      function()
+        require("conform").format()
+      end,
+      desc = "Format buffer",
+    },
+  },
 }

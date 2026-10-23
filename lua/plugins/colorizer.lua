@@ -1,6 +1,14 @@
 return {
-  "norcalli/nvim-colorizer.lua",
-  config = function()
-    require('colorizer').setup()
-  end,
+  "catgoose/nvim-colorizer.lua",
+  opts = {
+    filetypes = { "*" },
+    options = {
+      parsers = {
+        -- Match the original plugin's named colors and 3/6-digit hex codes.
+        names = { enable = true, lowercase = false, extra_word_chars = "" },
+        hex = { default = false, rgb = true, rrggbb = true },
+      },
+      display = { mode = "background" },
+    },
+  },
 }

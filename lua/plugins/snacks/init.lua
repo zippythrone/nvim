@@ -10,12 +10,13 @@ return {
     notifier = { enabled = true },
     scroll = { enabled = true },
     toggle = { enabled = true },
-    input = {enabled = true},
+    input = { enabled = true },
   },
   keys = require("plugins.snacks.keys"),
   config = function(_, opts)
     local Snacks = require("snacks")
     Snacks.setup(opts)
+    require("config.snacks_rename").setup()
     require("plugins.snacks.toggle").setup()
   end,
 }

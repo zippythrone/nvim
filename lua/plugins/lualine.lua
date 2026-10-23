@@ -1,5 +1,6 @@
 return {
   "nvim-lualine/lualine.nvim",
-  Lazy = true,
+  event = "VeryLazy",
+  dependencies = { "nvim-mini/mini.icons" },
   opts = {},
 }

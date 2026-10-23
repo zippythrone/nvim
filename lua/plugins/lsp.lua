@@ -1,8 +1,7 @@
 local servers = {
   "lua_ls",
   "stylua",
-  -- "pyrefly",
-  "basedpyright",
+  "pyrefly",
   "ruff",
 }
 return {
@@ -14,6 +13,7 @@ return {
   config = function()
     require("mason-lspconfig").setup({
       ensure_installed = servers,
+      automatic_enable = servers,
     })
 
     local severity = vim.diagnostic.severity
