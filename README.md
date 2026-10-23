@@ -40,6 +40,10 @@ Conform formats Lua with StyLua and Python with Ruff. Formatting is explicit thr
 
 Blink tracks stable `1.*` releases and uses the downloaded Rust fuzzy matcher with friendly-snippets and Neovim's native snippet engine. Treesitter ensures the Lua parser is installed, automatically installs other supported languages as needed, and enables highlighting through treesitter-modules. Tmux files use Neovim's bundled syntax highlighting.
 
+Snacks renders the initial file early with Quickfile. Bigfile reduces expensive editor features for files larger than 1.5 MiB or with an average line length above 1,000 bytes.
+
+Upstream Bigfile detection can miss files opened through symlink aliases (for example, macOS's `/var` instead of `/private/var`). Open the canonical path if a large file is not detected.
+
 ## Useful keys
 
 The leader is **Space**. These mappings apply in normal mode unless indicated otherwise.
@@ -47,7 +51,7 @@ The leader is **Space**. These mappings apply in normal mode unless indicated ot
 | Keys | Action |
 | --- | --- |
 | `jj` (insert) | Leave insert mode. |
-| `<leader>ff` / `<leader>fg` | Find files / search text. |
+| `<leader>ff` / `<leader>fg` | Smart Files (buffers, recent files, and files) / search text. |
 | `<leader><leader>` / `<leader>bd` | Browse buffers / close the current buffer. |
 | `<leader>e` / `<leader>o` | Open Snacks explorer / Oil. |
 | `Ctrl-h/j/k/l` | Navigate windows and tmux panes, including from Oil. |
@@ -60,6 +64,7 @@ The leader is **Space**. These mappings apply in normal mode unless indicated ot
 | `Ctrl-y` (insert) | Accept the Blink completion. |
 | `Tab` / `Shift-Tab` (insert/select) | Navigate snippet stops; insert mode falls back to neotab pair navigation. |
 | `<leader>sk` / `<leader>sh` | Browse mappings / help pages. |
+| `<leader>sR` / `<leader>sd` | Resume the previous picker / browse diagnostics. |
 | `<leader>td` / `<leader>th` / `<leader>tH` | Toggle diagnostics / Treesitter / Hardtime. |
 | `<leader>qq` / `<leader>qa` | Quit with unsaved-change confirmation / save all and quit. |
 
@@ -68,6 +73,8 @@ Normal-mode `gs` detects the enclosing brackets. For visual `gs`, select exactly
 In Oil, `Enter` opens an entry, `Ctrl-x` opens it in a horizontal split, `Ctrl-s` opens it in a vertical split, `gR` refreshes, and `-` opens the parent directory. Use `g?` for Oil's full mapping list. `Ctrl-h` and `Ctrl-l` remain available for window navigation.
 
 `<leader>bd`, `<leader>qq`, and `<leader>qa` wait for Oil's file operations to finish. When any Oil directory has pending edits, `<leader>qq` offers a combined **Save all / Discard all / Cancel** choice covering all buffers. Canceling either confirmation keeps the edits open.
+
+Buffer-picker deletion (`Ctrl-x`, or `dd` in the list) uses the same Oil safeguards, including when `Alt-h` reveals unlisted Oil buffers. Selected buffers close one at a time; canceling or a save error stops the remaining deletions.
 
 Snacks explorer renaming uses Neovim's native rename helper to preserve loaded buffers. Renaming a modified file saves its current contents under the new filename; existing targets and source symbolic links are refused.
 

@@ -8,7 +8,7 @@ local function pending_oil()
   end
 end
 
-local function save_oil(on_saved)
+local function save_oil(on_saved, on_failed)
   local pending = pending_oil()
   if not pending then
     on_saved()
@@ -22,6 +22,9 @@ local function save_oil(on_saved)
         if save_err ~= "Canceled" then
           vim.notify(save_err, vim.log.levels.ERROR, { title = "Oil" })
         end
+        if on_failed then
+          on_failed()
+        end
         return
       end
       on_saved()
@@ -29,30 +32,51 @@ local function save_oil(on_saved)
   end)
   if not ok then
     vim.notify(tostring(err), vim.log.levels.ERROR, { title = "Oil" })
+    if on_failed then
+      on_failed()
+    end
   end
 end
 
-function M.close(buf)
+---@param buf? integer
+---@param on_done? fun(closed: boolean) Called after closing, cancellation, or a save error.
+function M.close(buf, on_done)
   buf = buf or vim.api.nvim_get_current_buf()
+  local done = on_done or function() end
   if not vim.api.nvim_buf_is_valid(buf) then
+    done(true)
     return
   end
+
+  local function delete(force)
+    local ok, err = pcall(Snacks.bufdelete, { buf = buf, force = force })
+    if not ok then
+      vim.notify(tostring(err), vim.log.levels.ERROR, { title = "Close buffer" })
+    end
+    done(ok and not vim.api.nvim_buf_is_loaded(buf))
+  end
+
   if vim.bo[buf].filetype ~= "oil" or not vim.bo[buf].modified then
-    Snacks.bufdelete({ buf = buf })
+    delete(false)
     return
   end
 
   local ok, choice = pcall(vim.fn.confirm, "Save pending Oil changes?", "&Yes\n&No\n&Cancel", 3)
   if not ok then
+    done(false)
     return
   end
   if choice == 1 then
     save_oil(function()
       -- Recheck in case another edit was made before the save completed.
-      M.close(buf)
+      M.close(buf, done)
+    end, function()
+      done(false)
     end)
   elseif choice == 2 then
-    Snacks.bufdelete({ buf = buf, force = true })
+    delete(true)
+  else
+    done(false)
   end
 end
 

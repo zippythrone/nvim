@@ -19,7 +19,7 @@ local keys = {
     function()
       Snacks.picker.smart()
     end,
-    desc = "Files",
+    desc = "Smart Files",
   },
   {
     "<leader><leader>",
@@ -63,6 +63,20 @@ local keys = {
       Snacks.picker.autocmds()
     end,
     desc = "Autocmds",
+  },
+  {
+    "<leader>sR",
+    function()
+      Snacks.picker.resume()
+    end,
+    desc = "Resume picker",
+  },
+  {
+    "<leader>sd",
+    function()
+      Snacks.picker.diagnostics()
+    end,
+    desc = "Diagnostics",
   },
 
   {

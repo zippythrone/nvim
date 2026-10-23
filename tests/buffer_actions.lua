@@ -238,7 +238,129 @@ end
 actions.quit()
 assert(#quit_calls == 2 and not quit_calls[2].force)
 
+-- Exercise the configured picker action with real Oil saves and confirmations.
+local picker_delete = dofile(root .. "/lua/plugins/snacks/init.lua").opts.picker.actions.bufdelete
+local function make_picker(buffers)
+  local picker = { refreshes = 0, resets = 0 }
+  picker.preview = {
+    reset = function()
+      picker.resets = picker.resets + 1
+    end,
+  }
+  function picker:selected()
+    return vim.tbl_map(function(buffer)
+      return { buf = buffer }
+    end, buffers)
+  end
+  function picker:refresh()
+    assert(not self.closed, "Refreshed a closed picker")
+    self.refreshes = self.refreshes + 1
+  end
+  return picker
+end
+local function unchanged_buffer()
+  local buffer = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "unchanged" })
+  vim.bo[buffer].modified = false
+  return buffer
+end
+vim.fn.confirm = function()
+  return choice
+end
+choice = 1
+buf, dir = open_oil()
+edited = rename(buf)
+local next_buf = unchanged_buffer()
+local picker = make_picker({ buf, next_buf })
+picker_delete(picker)
+assert(vim.api.nvim_buf_is_loaded(buf) and vim.api.nvim_buf_is_loaded(next_buf))
+assert(picker.refreshes == 0, "Picker refreshed before Oil finished")
+picker_delete(picker)
+assert(picker.resets == 1, "Started a second deletion while saving")
+answer_oil("n")
+wait_for(function()
+  return picker.refreshes == 1
+end)
+assert(vim.api.nvim_buf_is_loaded(buf) and vim.api.nvim_buf_is_loaded(next_buf))
+assert(vim.deep_equal(edited, vim.api.nvim_buf_get_lines(buf, 0, -1, false)))
+assert(vim.fn.filereadable(dir .. "/original.txt") == 1)
+
+-- A canceled batch can be retried, and successful saves precede later deletions.
+picker_delete(picker)
+answer_oil("y")
+wait_for(function()
+  return picker.refreshes == 2
+end)
+assert(vim.fn.filereadable(dir .. "/renamed.txt") == 1)
+assert(not vim.api.nvim_buf_is_loaded(buf) and not vim.api.nvim_buf_is_loaded(next_buf))
+
+-- Cancel, escape, and save errors stop the batch and leave later buffers open.
+for _, answer in ipairs({ 0, 3, 1 }) do
+  buf = open_oil()
+  if answer == 1 then
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "/9999999 missing.txt" })
+  else
+    rename(buf)
+  end
+  next_buf = unchanged_buffer()
+  picker = make_picker({ buf, next_buf })
+  choice = answer
+  picker_delete(picker)
+  wait_for(function()
+    return picker.refreshes == 1
+  end)
+  assert(vim.bo[buf].modified and vim.api.nvim_buf_is_loaded(next_buf))
+  -- Discard can still be chosen after a failed or canceled attempt.
+  choice = 2
+  picker_delete(picker)
+  wait_for(function()
+    return picker.refreshes == 2
+  end)
+  assert(not vim.api.nvim_buf_is_loaded(buf) and not vim.api.nvim_buf_is_loaded(next_buf))
+end
+
+-- Closing the picker during a save must not refresh it or delete later items.
+choice = 1
+buf, dir = open_oil()
+rename(buf)
+next_buf = unchanged_buffer()
+picker = make_picker({ buf, next_buf })
+picker_delete(picker)
+picker.closed = true
+answer_oil("y")
+wait_for(function()
+  return not vim.api.nvim_buf_is_loaded(buf)
+end)
+vim.wait(20, function()
+  return false
+end)
+assert(picker.refreshes == 0 and vim.api.nvim_buf_is_loaded(next_buf))
+assert(vim.fn.filereadable(dir .. "/renamed.txt") == 1)
+discard(next_buf)
+
+-- A regular-file write error also stops the batch without losing edits.
+buf = unchanged_buffer()
+vim.api.nvim_buf_set_name(buf, base .. "/write-error.txt")
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved" })
+local write_error = vim.api.nvim_create_autocmd("BufWriteCmd", {
+  buffer = buf,
+  callback = function()
+    error("Simulated write failure")
+  end,
+})
+next_buf = unchanged_buffer()
+picker = make_picker({ buf, next_buf })
+picker_delete(picker)
+assert(picker.refreshes == 1 and vim.bo[buf].modified and vim.api.nvim_buf_is_loaded(next_buf))
+vim.api.nvim_del_autocmd(write_error)
+choice = 2
+picker_delete(picker)
+wait_for(function()
+  return picker.refreshes == 2
+end)
+assert(not vim.api.nvim_buf_is_loaded(buf) and not vim.api.nvim_buf_is_loaded(next_buf))
+
 print(
-  "PASS: Oil close/quit save, cancel, error, no-op, multiple directories, splits, ordinary buffers, and confirmed quit"
+  "PASS: Oil close/quit, ordinary buffers, and picker deletion save/cancel/error, batches, reentry, and picker closure"
 )
 vim.cmd("qa!")
