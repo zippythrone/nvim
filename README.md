@@ -78,6 +78,16 @@ Buffer-picker deletion (`Ctrl-x`, or `dd` in the list) uses the same Oil safegua
 
 Snacks explorer renaming uses Neovim's native rename helper to preserve loaded buffers. Renaming a modified file saves its current contents under the new filename; existing targets and source symbolic links are refused.
 
+## Diff the current file
+
+Run `:DiffHead` from a tracked file to compare its current buffer, including unsaved edits, with Git HEAD. A new tab shows the read-only committed version on the left and your live buffer on the right, with the source filetype on both sides. The comparison includes staged and unstaged edits because the baseline is HEAD, not the index.
+
+Both panes retain syntax/Treesitter and LSP semantic highlighting. The HEAD buffer gets separate instances of the live file's language servers, using the same project root, settings, launch configuration, and Python interpreter configuration. Each snapshot server sees the original filename with the HEAD text, so relative imports, hover, and definitions work without replacing the live server's document. Definitions within the historical file return to the HEAD buffer. HEAD diagnostics stay in that buffer, and formatting, rename, code actions, and server-applied workspace edits are blocked there.
+
+HEAD is analyzed in the **current project environment**, with other project files read from disk; this does not recreate historical dependencies or mirror unsaved edits in other buffers. Each preview starts extra server processes and waits for their normal initialization. Custom RPC factories (including shared server connections) retain syntax highlighting with a warning because they cannot be safely assumed to provide an isolated server. Files without an attached language server still get syntax highlighting. A server that attaches to the live file later is also started for HEAD.
+
+Use `]c` / `[c` to move between changes, `K` for hover, `gd` for definitions, and `:tabclose` to return to your original layout. From HEAD, `gd` opens its result in a new tab to preserve the diff. Closing the HEAD buffer removes it and stops its dedicated servers. The preview does not save your file. Files absent from HEAD (including untracked files), repositories without a commit, and Git errors produce a message without opening a diff tab.
+
 ## Updating
 
 1. Update Neovim through your system package manager before upgrading plugins that require a newer release.
@@ -94,4 +104,5 @@ Run the local regression checks from this repository after installing plugins:
 NVIM_LOG_FILE=/tmp/nvim-buffer-actions.log nvim --headless -u NONE -i NONE -l tests/buffer_actions.lua
 NVIM_LOG_FILE=/tmp/nvim-snacks-rename.log nvim --headless -u NONE -i NONE -l tests/snacks_rename.lua
 NVIM_LOG_FILE=/tmp/nvim-pyrefly-watchers.log nvim --headless -u NONE -i NONE -l tests/pyrefly_watchers.lua
+NVIM_LOG_FILE=/tmp/nvim-diff-head.log nvim --headless -u NONE -i NONE -l tests/diff_head.lua
 ```
