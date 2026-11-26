@@ -38,7 +38,7 @@ Conform formats Lua with StyLua and Python with Ruff. Formatting is explicit thr
 
 `<leader>cf` retains the configured two-space Lua style; StyLua LSP respects project configuration when present and editor indentation otherwise.
 
-Blink tracks stable `1.*` releases and uses the downloaded Rust fuzzy matcher with friendly-snippets and Neovim's native snippet engine. Treesitter ensures the Lua parser is installed, automatically installs other supported languages as needed, and enables highlighting through treesitter-modules. Tmux files use Neovim's bundled syntax highlighting.
+Blink tracks stable `1.*` releases and uses the downloaded Rust fuzzy matcher with LSP, path, and buffer completion sources. Treesitter ensures the Lua parser is installed, automatically installs other supported languages as needed, and enables highlighting through treesitter-modules. Treesitter textobjects provide argument, function, class, and scope selections. Tmux files use Neovim's bundled syntax highlighting.
 
 Snacks renders the initial file early with Quickfile. Bigfile reduces expensive editor features for files larger than 1.5 MiB or with an average line length above 1,000 bytes.
 
@@ -61,8 +61,13 @@ The leader is **Space**. These mappings apply in normal mode unless indicated ot
 | `<leader>cr` / `<leader>ca` | LSP rename / code action. |
 | `<leader>cf` | Format the current buffer with Conform. |
 | `gs` (normal or visual, code buffers) | Split or join arguments. |
-| `Ctrl-y` (insert) | Accept the Blink completion. |
-| `Tab` / `Shift-Tab` (insert/select) | Navigate snippet stops; insert mode falls back to neotab pair navigation. |
+| `Enter` / `Ctrl-e` (insert) | Accept / hide Blink completion. |
+| `Tab` / `Shift-Tab` (insert) | Select the next / previous completion; fall back to neotab pair navigation. |
+| `Ctrl-s` (normal/insert) | Save the current buffer; Oil retains its vertical-split mapping. |
+| `<leader>yf` | Copy the project-relative file path and line number. |
+| `<leader>fl` | Search lines in the current buffer. |
+| `<leader>M` / `<leader>cR` | Open Mason / restart attached language servers. |
+| `aa` / `ia`, `af` / `if`, `ac` / `ic` (visual/operator) | Select around / inside an argument, function, or class. |
 | `<leader>sk` / `<leader>sh` | Browse mappings / help pages. |
 | `<leader>sR` / `<leader>sd` | Resume the previous picker / browse diagnostics. |
 | `<leader>td` / `<leader>th` / `<leader>tH` | Toggle diagnostics / Treesitter / Hardtime. |
@@ -94,7 +99,7 @@ Use `]c` / `[c` to move between changes, `K` for hover, `gd` for definitions, an
 2. Run `:Lazy update` and wait for completion. Review and commit the resulting `lazy-lock.json` changes with configuration changes.
 3. Run `:MasonUpdate` to refresh package registries, then open `:Mason` and press `U` to update installed tools. `:MasonUpdate` alone does not update the tools.
 4. Parser updates run automatically through nvim-treesitter's `:TSUpdate` build hook. Run `:TSUpdate` manually when needed and wait for all builds to finish.
-5. Restart Neovim, wait for any Blink binary download, and run `:checkhealth` and `:LspInfo`. After using `<leader>cf` to load Conform, `:ConformInfo` shows formatter status.
+5. Restart Neovim, wait for any Blink binary download, and run `:checkhealth vim.lsp`. After using `<leader>cf` to load Conform, `:ConformInfo` shows formatter status.
 
 Use `:Lazy restore` to restore plugin revisions from `lazy-lock.json`. Mason tools and compiled parsers have separate state and are not restored by that command.
 

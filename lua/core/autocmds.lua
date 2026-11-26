@@ -20,10 +20,15 @@ vim.api.nvim_create_autocmd("LspAttach", {
 
     map("<leader>cr", vim.lsp.buf.rename, "Rename")
     map("<leader>ca", vim.lsp.buf.code_action, "Code Action")
-    map("<leader>cl", "<cmd> LspInfo <CR>", "Lsp Info")
+    map("<leader>cl", "<cmd>checkhealth vim.lsp<CR>", "Lsp Info")
+    map("<leader>cR", "<cmd>lsp restart<CR>", "Lsp Restart")
   end,
 })
 
-vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "InsertLeave", "CursorHold", "CursorHoldI" }, {
-  command = "checktime",
-})
+vim.api.nvim_create_autocmd(
+  { "FocusGained", "BufEnter", "InsertLeave", "CursorHold", "CursorHoldI", "TermClose", "TermLeave" },
+  {
+    group = augroup("checktime"),
+    command = "checktime",
+  }
+)
