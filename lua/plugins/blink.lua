@@ -6,9 +6,9 @@ local blink = {
   opts = {
     keymap = {
       preset = "none",
-      ["<Tab>"] = { "select_next", "fallback" },
-      ["<S-Tab>"] = { "select_prev", "fallback" },
-      ["<C-e>"] = { "hide", "fallback" },
+      ["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
+      ["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
+      ["<C-e>"] = { "cancel", "fallback" },
 
       ["<CR>"] = { "accept", "fallback" },
 
@@ -19,6 +19,7 @@ local blink = {
       nerd_font_variant = "mono",
     },
     completion = {
+      list = { selection = { preselect = false, auto_insert = false } },
       documentation = { auto_show = true },
       menu = {
         draw = {

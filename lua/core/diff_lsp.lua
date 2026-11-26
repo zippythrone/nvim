@@ -78,11 +78,38 @@ local function filter_diagnostics(result, head_uri, workspace)
   return result
 end
 
-local function transport(command, file_uri, head_uri, closed)
+local function transport(command, file_uri, head_uri, record, closed)
   return function(dispatchers, config)
+    -- A native restart may have been queued just before the preview closed.
+    if closed() then
+      vim.schedule(function()
+        dispatchers.on_exit(0, 0)
+      end)
+      return {
+        request = function()
+          return false
+        end,
+        notify = function()
+          return false
+        end,
+        is_closing = function()
+          return true
+        end,
+        terminate = function() end,
+      }
+    end
+    local instance = {}
+    local function inactive()
+      return instance.exited or closed()
+    end
     local wrapped = vim.tbl_extend("force", dispatchers, {
+      on_exit = function(...)
+        instance.exited = true
+        record.instances[instance.rpc] = nil
+        return dispatchers.on_exit(...)
+      end,
       notification = function(method, params)
-        if closed() then
+        if inactive() then
           return
         end
         -- A second workspace analysis must not publish diagnostics into live files.
@@ -99,7 +126,7 @@ local function transport(command, file_uri, head_uri, closed)
         if method == "workspace/applyEdit" then
           return { applied = false, failureReason = "Git HEAD is a read-only snapshot." }
         end
-        if closed() then
+        if inactive() then
           return nil, { code = -32800, message = "The HEAD preview is closed." }
         end
         if method == "client/registerCapability" then
@@ -117,6 +144,8 @@ local function transport(command, file_uri, head_uri, closed)
       env = config.cmd_env,
       detached = config.detached,
     })
+    instance.rpc = rpc
+    record.instances[rpc] = instance
     local request, notify = rpc.request, rpc.notify
     rpc.request = function(method, params, callback, on_reply)
       if blocked_methods[method] then
@@ -128,7 +157,7 @@ local function transport(command, file_uri, head_uri, closed)
       return request(method, translate(params, head_uri, file_uri), function(err, result, ...)
         -- Late diagnostic/location handlers can recreate a wiped virtual buffer.
         -- Shutdown must still complete so the dedicated process exits normally.
-        if closed() and method ~= "shutdown" then
+        if inactive() and method ~= "shutdown" then
           return
         end
         result = translate(result, file_uri, head_uri)
@@ -154,6 +183,7 @@ function M.attach(source, baseline)
   local clients, seen, autocmds = {}, {}, {}
   local closed = false
   local file_uri, head_uri = vim.uri_from_bufnr(source), vim.uri_from_bufnr(baseline)
+  vim.b[baseline].diffhead_source = source
 
   local function stop(source_id)
     local record = clients[source_id]
@@ -162,9 +192,13 @@ function M.attach(source, baseline)
       return
     end
     record.closed = true
-    local client = record.id and vim.lsp.get_client_by_id(record.id)
-    if client then
-      client:stop()
+    for _, instance in pairs(record.instances) do
+      if instance.client then
+        instance.client:stop()
+      else
+        -- Native restart creates a new ID before initialization finishes.
+        instance.rpc.terminate()
+      end
     end
   end
 
@@ -188,11 +222,23 @@ function M.attach(source, baseline)
     config._diffhead_snapshot = true
     config.settings = vim.deepcopy(client.settings)
     config.workspace_folders = vim.deepcopy(client.workspace_folders)
-    local record = { closed = false }
+    local record = { closed = false, instances = {} }
     clients[client.id] = record
-    config.cmd = transport(config.cmd, file_uri, head_uri, function()
+    config.cmd = transport(config.cmd, file_uri, head_uri, record, function()
       return closed or record.closed
     end)
+    local on_init = config.on_init
+    config.on_init = function(snapshot, result)
+      local instance = record.instances[snapshot.rpc]
+      if instance then
+        instance.client = snapshot
+      end
+      if on_init then
+        for _, callback in ipairs(type(on_init) == "table" and on_init or { on_init }) do
+          callback(snapshot, result)
+        end
+      end
+    end
     -- Normal preview closure is quiet; preserve configured error reporting.
     local on_exit = config.on_exit
     config.on_exit = function(code, signal, id)
@@ -209,9 +255,12 @@ function M.attach(source, baseline)
       end,
     })
     if ok and id then
-      record.id = id
+      local snapshot = vim.lsp.get_client_by_id(id)
+      local instance = snapshot and record.instances[snapshot.rpc]
+      if instance then
+        instance.client = snapshot
+      end
       if closed or record.closed then
-        local snapshot = vim.lsp.get_client_by_id(id)
         if snapshot then
           snapshot:stop()
         end
@@ -261,6 +310,19 @@ function M.attach(source, baseline)
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = source })) do
     attach(client)
   end
+end
+
+--- Restart the live file's servers from either side of a HEAD comparison.
+function M.restart()
+  local current = vim.api.nvim_get_current_buf()
+  local source = vim.b[current].diffhead_source or current
+  if not vim.api.nvim_buf_is_valid(source) or not vim.api.nvim_buf_is_loaded(source) then
+    vim.notify("The live file is no longer open.", vim.log.levels.WARN, { title = "DiffHead" })
+    return
+  end
+  vim.api.nvim_buf_call(source, function()
+    vim.cmd("lsp restart")
+  end)
 end
 
 return M

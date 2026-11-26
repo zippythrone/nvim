@@ -1,3 +1,20 @@
+local function explorer(cwd)
+  local picker = Snacks.picker.get({ source = "explorer" })[1]
+  if picker and not cwd and picker:is_focused() then
+    picker:close()
+    return
+  end
+  cwd = cwd or require("core.project").root()
+  if picker and picker:cwd() ~= cwd then
+    -- Switching projects should retarget an open sidebar, rather than hide it.
+    picker:set_cwd(cwd)
+    picker:find()
+    picker:focus("list")
+  else
+    Snacks.explorer({ cwd = cwd })
+  end
+end
+
 local keys = {
   {
     "<leader>bd",
@@ -9,17 +26,31 @@ local keys = {
   {
     "<leader>e",
     function()
-      Snacks.explorer()
+      explorer()
     end,
-    desc = "Explorer",
+    desc = "Explorer (project)",
+  },
+  {
+    "<leader>E",
+    function()
+      explorer(vim.fn.getcwd())
+    end,
+    desc = "Explorer (working directory)",
   },
 
   {
     "<leader>ff",
     function()
-      Snacks.picker.smart()
+      Snacks.picker.smart({ cwd = require("core.project").root(), filter = { cwd = true } })
     end,
-    desc = "Smart Files",
+    desc = "Smart Files (project)",
+  },
+  {
+    "<leader>fF",
+    function()
+      Snacks.picker.smart({ cwd = vim.fn.getcwd(), filter = { cwd = true } })
+    end,
+    desc = "Smart Files (working directory)",
   },
   {
     "<leader>fl",
@@ -96,9 +127,16 @@ local keys = {
   {
     "<leader>fg",
     function()
-      Snacks.picker.grep()
+      Snacks.picker.grep({ cwd = require("core.project").root() })
     end,
-    desc = "Grep",
+    desc = "Grep (project)",
+  },
+  {
+    "<leader>fG",
+    function()
+      Snacks.picker.grep({ cwd = vim.fn.getcwd() })
+    end,
+    desc = "Grep (working directory)",
   },
   {
     "gd",

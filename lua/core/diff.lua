@@ -47,6 +47,7 @@ function M.open()
   end
   local lines = vim.split(text, "\n", { plain = true })
   local baseline = vim.api.nvim_create_buf(false, true)
+  vim.b[baseline].diffhead_source = source
   vim.api.nvim_buf_set_name(baseline, "diffhead://" .. baseline .. "/HEAD" .. name)
   vim.api.nvim_buf_set_lines(baseline, 0, -1, false, lines)
   vim.bo[baseline].endofline = eol

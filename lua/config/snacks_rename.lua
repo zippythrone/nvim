@@ -10,7 +10,7 @@ end
 local function can_rename(from, to)
   -- Native rename resolves the source's realpath and would move a symlink's
   -- referent. Refuse links before servers can edit imports or buffers are saved.
-  local source_entry = vim.uv.fs_lstat(vim.fs.normalize(from))
+  local source_entry = vim.uv.fs_lstat(vim.fs.normalize(from, { expand_env = false }))
   if source_entry and source_entry.type == "link" then
     return fail("Renaming symbolic links is not supported: " .. from)
   end
@@ -46,6 +46,44 @@ function M.setup()
   -- Compatibility for Snacks 2.31 on Neovim 0.12: upstream uses deprecated LSP
   -- calls and deletes modified source buffers. Remove when upstream fixes both.
   local rename = Snacks.rename
+
+  -- Snacks' entry point expands $VARIABLE components while normalizing paths.
+  -- Filesystem names and names entered in the rename prompt must stay literal.
+  local function absolute(path)
+    return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"), { expand_env = false })
+  end
+  rename.rename_file = function(opts)
+    opts = opts or {}
+    local name = opts.from or opts.file or vim.api.nvim_buf_get_name(0)
+    if name == "" then
+      return fail("Open a file before renaming it.")
+    end
+    local from = absolute(name)
+    local function perform(to)
+      rename.on_rename_file(from, to, function()
+        local ok = rename._rename(from, to)
+        if opts.on_rename then
+          opts.on_rename(to, from, ok)
+        end
+      end)
+    end
+    if opts.to then
+      return perform(absolute(opts.to))
+    end
+    local root = absolute(vim.fn.getcwd())
+    local prefix = root == "/" and root or root .. "/"
+    if not vim.startswith(from, prefix) then
+      root = vim.fs.dirname(from)
+      prefix = root == "/" and root or root .. "/"
+    end
+    local relative = from:sub(#prefix + 1)
+    vim.ui.input({ prompt = "New File Name: ", default = relative, completion = "file" }, function(value)
+      if value and value ~= "" and value ~= relative then
+        local is_absolute = value:sub(1, 1) == "/" or value:match("^%a:[/\\]")
+        perform(absolute(is_absolute and value or root .. "/" .. value))
+      end
+    end)
+  end
 
   rename._rename = function(from, to)
     from, to = vim.fn.fnamemodify(from, ":p"), vim.fn.fnamemodify(to, ":p")

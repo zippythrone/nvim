@@ -25,9 +25,6 @@ return {
       "nvim-treesitter/nvim-treesitter",
     },
     branch = "main",
-    init = function()
-      vim.g.no_plugin_maps = true
-    end,
     config = function()
       require("nvim-treesitter-textobjects").setup({
         select = {
@@ -59,7 +56,8 @@ return {
       vim.keymap.set({ "x", "o" }, "ic", function()
         require("nvim-treesitter-textobjects.select").select_textobject("@class.inner", "textobjects")
       end, { desc = "inside class (textobject)" })
-      vim.keymap.set({ "x", "o" }, "as", function()
+      -- Preserve Vim's built-in as/is sentence textobjects in every filetype.
+      vim.keymap.set({ "x", "o" }, "aS", function()
         require("nvim-treesitter-textobjects.select").select_textobject("@local.scope", "locals")
       end, { desc = "around scope (textobject)" })
     end,

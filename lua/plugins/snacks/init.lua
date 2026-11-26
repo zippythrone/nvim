@@ -13,6 +13,9 @@ return {
         bufdelete = function(picker)
           require("config.snacks_picker").bufdelete(picker)
         end,
+        explorer_del = function(picker)
+          require("config.snacks_delete").delete(picker)
+        end,
       },
     },
     quickfile = { enabled = true },
@@ -25,6 +28,7 @@ return {
   config = function(_, opts)
     local Snacks = require("snacks")
     Snacks.setup(opts)
+    require("config.bigfile").setup()
     require("config.snacks_rename").setup()
     require("plugins.snacks.toggle").setup()
   end,

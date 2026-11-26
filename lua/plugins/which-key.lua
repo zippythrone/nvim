@@ -9,7 +9,8 @@ return {
 
     spec = {
       { "<leader>L", "<cmd>Lazy<CR>", desc = "Lazy", mode = "n", icon = "󰒲" },
-      { "<leader>e", group = "explorer", icon = "" },
+      { "<leader>e", icon = "" },
+      { "<leader>E", icon = "" },
       { "<leader>t", group = "toggle", icon = "" },
       { "<leader>n", icon = "󰚢" },
       { "<leader><leader>", icon = " " },
@@ -26,6 +27,7 @@ return {
       { "<leader>s", group = "search", icon = "󰱼 " },
       { "<leader>q", group = "quit", icon = "󰈆" },
       { "<leader>w", group = "window", icon = "" },
+      { "<leader>y", group = "yank" },
 
       { "<leader>?", icon = "" },
       { "<leader>M", icon = "󰨺" },

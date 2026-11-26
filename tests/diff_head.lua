@@ -44,6 +44,7 @@ local range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, chara
 -- Exercise Neovim's real client lifecycle; replace only the server transport.
 local original_start = vim.lsp.rpc.start
 local servers, hover_text = {}, ""
+local defer_next_initialize = false
 vim.lsp.rpc.start = function(cmd, dispatchers, extra)
   equal(cmd, { "diff-head-test-server", "--stdio" })
   local server = {
@@ -121,7 +122,10 @@ vim.lsp.rpc.start = function(cmd, dispatchers, extra)
           notify_reply(id)
         end
       end
-      if method == "workspace/diagnostic" and server.defer_workspace then
+      if method == "initialize" and defer_next_initialize then
+        defer_next_initialize = false
+        server.pending_initialize = reply
+      elseif method == "workspace/diagnostic" and server.defer_workspace then
         server.pending_workspace = reply
       else
         vim.schedule(reply)
@@ -431,6 +435,91 @@ wait_for(function()
   return late_clone:is_stopped()
 end)
 assert(not late_live:is_stopped())
+
+-- Restart from HEAD must refresh the live file and its associated snapshot.
+local restart_source, restart_head = empty_pair("restart")
+local restart_live = start_live(restart_source, "restart-probe")
+wait_for(function()
+  return #vim.lsp.get_clients({ bufnr = restart_head }) == 1
+end)
+local restart_clone = vim.lsp.get_clients({ bufnr = restart_head })[1]
+local before_window = vim.api.nvim_get_current_win()
+vim.api.nvim_buf_call(restart_head, function()
+  require("core.diff_lsp").restart()
+  assert(vim.api.nvim_get_current_buf() == restart_head, "Restart moved out of the HEAD pane")
+end)
+assert(vim.api.nvim_get_current_win() == before_window)
+wait_for(function()
+  local active = vim.lsp.get_clients({ bufnr = restart_source })
+  local snapshot = vim.lsp.get_clients({ bufnr = restart_head })
+  return #active == 1
+    and active[1].id ~= restart_live.id
+    and #snapshot == 1
+    and snapshot[1].id ~= restart_clone.id
+end, "HEAD restart must rebuild both the live server and its snapshot")
+assert(restart_live:is_stopped() and restart_clone:is_stopped())
+restart_live = vim.lsp.get_clients({ bufnr = restart_source })[1]
+restart_clone = vim.lsp.get_clients({ bufnr = restart_head })[1]
+
+-- Direct native restart in HEAD is supported too; its new ID must be tracked.
+vim.api.nvim_buf_call(restart_head, function()
+  vim.cmd("lsp restart")
+end)
+wait_for(function()
+  local snapshot = vim.lsp.get_clients({ bufnr = restart_head })
+  return #snapshot == 1 and snapshot[1].id ~= restart_clone.id
+end, "Native HEAD restart did not finish")
+restart_clone = vim.lsp.get_clients({ bufnr = restart_head })[1]
+local restarted_server = servers[#servers]
+assert(restarted_server.documents[vim.uri_from_bufnr(restart_source)] == "return 0\n")
+vim.api.nvim_buf_delete(restart_head, { force = true })
+wait_for(function()
+  return restart_clone:is_stopped() and restarted_server.closed
+end, "Closing HEAD leaked the replacement server")
+assert(not restart_live:is_stopped())
+assert_registration_rejected(restarted_server)
+
+-- Closing while the replacement initializes must terminate it, without waiting
+-- for an initialization callback that the retired preview deliberately ignores.
+local pending_source, pending_head = empty_pair("pending-restart")
+local pending_live = start_live(pending_source, "pending-restart-probe")
+wait_for(function()
+  return #vim.lsp.get_clients({ bufnr = pending_head }) == 1
+end)
+defer_next_initialize = true
+vim.api.nvim_buf_call(pending_head, function()
+  vim.cmd("lsp restart")
+end)
+wait_for(function()
+  return servers[#servers].pending_initialize ~= nil
+end)
+local pending_server = servers[#servers]
+vim.api.nvim_buf_delete(pending_head, { force = true })
+wait_for(function()
+  return pending_server.closed
+end, "Uninitialized replacement leaked")
+pending_server.pending_initialize()
+wait_for(function()
+  return #vim.lsp.get_clients({ name = "pending-restart-probe (HEAD)", _uninitialized = true }) == 0
+end, "Retired initialization revived the replacement client")
+assert(not pending_live:is_stopped())
+
+-- A restart queued before a wipe must not launch another backend afterward.
+local queued_source, queued_head = empty_pair("queued-restart")
+local queued_live = start_live(queued_source, "queued-restart-probe")
+wait_for(function()
+  return #vim.lsp.get_clients({ bufnr = queued_head }) == 1
+end)
+count = #servers
+vim.api.nvim_buf_call(queued_head, function()
+  vim.cmd("lsp restart")
+end)
+vim.api.nvim_buf_delete(queued_head, { force = true })
+vim.wait(100)
+assert(#servers == count, "A queued native restart launched a server for a closed preview")
+assert(#vim.lsp.get_clients({ name = "queued-restart-probe (HEAD)", _uninitialized = true }) == 0)
+assert(not queued_live:is_stopped())
+
 local abandoned_source, abandoned_head = empty_pair("abandoned")
 vim.api.nvim_buf_delete(abandoned_head, { force = true })
 count = #servers

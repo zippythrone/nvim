@@ -69,7 +69,9 @@ end
 local from, to, buf = fixture()
 vim.fn.writefile({ "destination" }, to)
 Snacks.rename.rename_file({ from = from, to = to })
-assert(vim.fn.readfile(from)[1] == "disk" and vim.fn.readfile(to)[1] == "destination" and vim.bo[buf].modified)
+assert(
+  vim.fn.readfile(from)[1] == "disk" and vim.fn.readfile(to)[1] == "destination" and vim.bo[buf].modified
+)
 assert(request_count == 0 and did_count == 0)
 from, to, buf = fixture()
 local target = vim.fn.bufadd(to)
@@ -78,7 +80,9 @@ vim.api.nvim_buf_set_lines(target, 0, -1, false, { "target unsaved" })
 Snacks.rename.rename_file({ from = from, to = to })
 assert(vim.uv.fs_stat(from) and not vim.uv.fs_stat(to) and vim.bo[buf].modified)
 assert(
-  vim.api.nvim_buf_get_lines(target, 0, -1, false)[1] == "target unsaved" and request_count == 0 and did_count == 0
+  vim.api.nvim_buf_get_lines(target, 0, -1, false)[1] == "target unsaved"
+    and request_count == 0
+    and did_count == 0
 )
 -- Server refusal and timeout retain source edits and emit no success notification.
 for _, failure in ipairs({ { err = { message = "refused" } }, false }) do
@@ -148,7 +152,9 @@ assert(vim.fn.readfile(base .. "/moved-directory/child.txt")[1] == "directory un
 for _, loaded in ipairs({ false, true }) do
   local label = loaded and "loaded-link" or "unloaded-link"
   local referent, link, destination =
-    base .. "/" .. label .. "-referent.txt", base .. "/" .. label .. ".txt", base .. "/" .. label .. "-renamed.txt"
+    base .. "/" .. label .. "-referent.txt",
+    base .. "/" .. label .. ".txt",
+    base .. "/" .. label .. "-renamed.txt"
   vim.fn.writefile({ "referent disk" }, referent)
   assert(vim.uv.fs_symlink(referent, link))
   if loaded then
@@ -174,6 +180,37 @@ request_count, did_count = 0, 0
 assert(Snacks.rename._rename(dirlink .. "/", base .. "/renamed-directory-link") == false)
 assert(vim.uv.fs_lstat(dirlink).type == "link" and vim.uv.fs_stat(base .. "/moved-directory"))
 assert(not vim.uv.fs_lstat(base .. "/renamed-directory-link") and request_count == 0 and did_count == 0)
+
+-- Paths containing dollar signs and spaces are literal filesystem names.
+local literal_dir = base .. "/$HOME space"
+vim.fn.mkdir(literal_dir, "p")
+local literal_from, literal_to = literal_dir .. "/original.txt", literal_dir .. "/$USER renamed.txt"
+vim.fn.writefile({ "literal disk" }, literal_from)
+vim.cmd.edit(vim.fn.fnameescape(literal_from))
+local literal_buf = vim.api.nvim_get_current_buf()
+vim.api.nvim_buf_set_lines(literal_buf, 0, -1, false, { "literal unsaved" })
+Snacks.rename.rename_file({ from = literal_from, to = literal_to })
+assert(not vim.uv.fs_stat(literal_from) and vim.fn.readfile(literal_to)[1] == "literal unsaved")
+assert(vim.api.nvim_buf_get_name(literal_buf) == literal_to)
+local literal_next = literal_dir .. "/$SHELL next.txt"
+vim.ui.input = function(opts, cb)
+  assert(opts.default == "$USER renamed.txt")
+  cb("$SHELL next.txt")
+end
+Snacks.rename.rename_file({ from = literal_to })
+assert(not vim.uv.fs_stat(literal_to) and vim.fn.readfile(literal_next)[1] == "literal unsaved")
+assert(vim.api.nvim_buf_get_name(literal_buf) == literal_next)
+local absolute_next = base .. "/absolute destination.txt"
+vim.ui.input = function(_, cb)
+  cb(absolute_next)
+end
+Snacks.rename.rename_file({ from = literal_next })
+assert(not vim.uv.fs_stat(literal_next) and vim.fn.readfile(absolute_next)[1] == "literal unsaved")
+assert(vim.api.nvim_buf_get_name(literal_buf) == absolute_next)
+local literal_link = literal_dir .. "/$PATH link"
+assert(vim.uv.fs_symlink(absolute_next, literal_link))
+assert(Snacks.rename._rename(literal_link, literal_dir .. "/renamed-link") == false)
+assert(vim.uv.fs_lstat(literal_link).type == "link" and vim.uv.fs_stat(absolute_next))
 print(
   "PASS: Snacks rename preserves edits and buffers, rejects conflicts/symlinks, handles null/LSP errors, and honors cancellation"
 )

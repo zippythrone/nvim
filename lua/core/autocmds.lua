@@ -21,7 +21,9 @@ vim.api.nvim_create_autocmd("LspAttach", {
     map("<leader>cr", vim.lsp.buf.rename, "Rename")
     map("<leader>ca", vim.lsp.buf.code_action, "Code Action")
     map("<leader>cl", "<cmd>checkhealth vim.lsp<CR>", "Lsp Info")
-    map("<leader>cR", "<cmd>lsp restart<CR>", "Lsp Restart")
+    map("<leader>cR", function()
+      require("core.diff_lsp").restart()
+    end, "Lsp Restart")
   end,
 })
 

@@ -7,6 +7,9 @@ return {
       -- Keep window/tmux navigation available inside Oil.
       ["<C-h>"] = false,
       ["<C-l>"] = false,
+      -- Let the global Ctrl-s save mapping apply in Oil as well.
+      ["<C-s>"] = false,
+      ["<C-v>"] = { "actions.select", opts = { vertical = true } },
       ["<C-x>"] = { "actions.select", opts = { horizontal = true } },
       ["gR"] = "actions.refresh",
     },

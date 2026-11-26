@@ -29,10 +29,15 @@ map("n", "<leader>wx", ":close<CR>", { desc = "Close Split", silent = true })
 -- save with Ctrl+s
 map({ "n", "i" }, "<C-s>", "<cmd>w<CR>", opts)
 
+map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Leave terminal mode", silent = true })
+
 map("n", "<leader>yf", function()
-  local file = vim.fn.expand("%:p")
-  local root = vim.fs.root(file, { ".git" }) or vim.uv.cwd()
-  local relative = vim.fs.relpath(root, file) or vim.fn.fnamemodify(file, ":.")
+  local project = require("core.project")
+  if not project.path() then
+    vim.notify("This buffer has no file path.", vim.log.levels.INFO)
+    return
+  end
+  local relative = project.relative_path()
   vim.fn.setreg("+", relative .. ":" .. vim.fn.line("."))
 end, { desc = "Yank file path and line", silent = true })
 
