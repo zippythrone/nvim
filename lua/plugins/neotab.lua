@@ -1,5 +1,6 @@
 return {
   "kawre/neotab.nvim",
   event = "InsertEnter",
-  opts = {},
+  -- Pair navigation reads the entire buffer on every Tab or Shift-Tab.
+  opts = { exclude = { "bigfile" } },
 }

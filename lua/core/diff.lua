@@ -11,6 +11,11 @@ function M.open()
     report("Open a file tracked in Git before running :DiffHead.")
     return
   end
+  local entry = vim.uv.fs_lstat(name)
+  if entry and entry.type == "link" then
+    report("Git stores only the path inside a symbolic link. Open the target directly before running :DiffHead.")
+    return
+  end
 
   -- Resolve relative to the file, even when Neovim's working directory is elsewhere.
   -- Pass arguments directly so spaces and shell metacharacters remain literal.
@@ -41,6 +46,11 @@ function M.open()
     report("The HEAD version is binary; :DiffHead supports text files.")
     return
   end
+  -- Match Neovim's UTF-8 reader to avoid a false diff and shifted LSP positions.
+  local bom = vim.startswith(text, "\239\187\191")
+  if bom then
+    text = text:sub(4)
+  end
   local eol = text:sub(-1) == "\n"
   if eol then
     text = text:sub(1, -2)
@@ -50,6 +60,7 @@ function M.open()
   vim.b[baseline].diffhead_source = source
   vim.api.nvim_buf_set_name(baseline, "diffhead://" .. baseline .. "/HEAD" .. name)
   vim.api.nvim_buf_set_lines(baseline, 0, -1, false, lines)
+  vim.bo[baseline].bomb = bom
   vim.bo[baseline].endofline = eol
   vim.bo[baseline].readonly = true
   vim.bo[baseline].modifiable = false

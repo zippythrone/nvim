@@ -44,13 +44,15 @@ Python keeps its native function motions (`]m`, `[m`, `]]`, `[[`) and filetype i
 
 Completion does not preselect or insert suggestions automatically. `Enter` accepts an explicitly selected item and otherwise inserts a newline; `Ctrl-e` cancels completion. `Tab` and `Shift-Tab` first navigate completion choices, then snippet placeholders, then fall back to neotab pair navigation.
 
-File search, grep, and Snacks explorer use the active buffer's project without changing Neovim's working directory. The root is the nearest Git repository or worktree, then an applicable LSP workspace, then a project marker such as `pyproject.toml`; standalone files use their parent directory. Oil and HEAD buffers retain the represented file's project, while unnamed and other special buffers use the working directory. The statusline shows the project name and relative file path. Uppercase search/explorer mappings explicitly use the working directory instead.
+File search, grep, and Snacks explorer use the active buffer's project without changing Neovim's working directory. The root is the nearest Git repository or worktree, then an applicable LSP workspace, then a project marker such as `pyproject.toml`. Standalone files use their parent directory. Oil and HEAD buffers retain the represented file's project, while unnamed and other special buffers use the working directory. Uppercase search/explorer mappings explicitly use the working directory.
+
+The statusline reuses each buffer's project and path label for up to one second to avoid scanning parent directories on every cursor movement. Renames and modified or read-only indicators update immediately. Pickers and `<leader>yf` always resolve the current project when invoked.
 
 The cursor keeps an eight-line scrolling margin; `zz` centers the current line when needed. Multi-key mappings use a 450 ms timeout. Diagnostic virtual lines can be toggled separately from signs and other diagnostics.
 
 Swap files provide recovery for unsaved changes and live under Neovim's state directory (`:echo stdpath('state')`), outside project folders. Persistent undo remains enabled for editing history across sessions.
 
-Snacks renders the initial file early with Quickfile. Bigfile reduces expensive editor features for files larger than 1.5 MiB or with an average line length above 1,000 bytes, retaining basic syntax highlighting. Detection also handles symlink aliases such as macOS's `/var` and `/private/var` paths.
+Snacks renders the initial file early with Quickfile. Bigfile applies to files larger than 1.5 MiB or with an average line length above 1,000 bytes, including files reached through symlinked paths. These buffers keep basic syntax highlighting and limit bracket matching to 10 ms. They skip completion, Neotab pair navigation, Colorizer, and indent guides. Other buffers keep their usual bracket highlighting and editing features.
 
 ## Useful keys
 
@@ -94,13 +96,13 @@ In Oil, `Enter` opens an entry, `Ctrl-x` opens it in a horizontal split, `Ctrl-v
 
 Buffer-picker deletion (`Ctrl-x`, or `dd` in the list) uses the same Oil safeguards, including when `Alt-h` reveals unlisted Oil buffers. Selected buffers close one at a time; canceling or a save error stops the remaining deletions.
 
-Snacks explorer renaming uses Neovim's native rename helper to preserve loaded buffers. Renaming a modified file saves its current contents under the new filename; existing targets and source symbolic links are refused. Filenames containing spaces or literal `$` characters are preserved. The rename prompt accepts both relative and absolute destinations.
+Snacks explorer renaming uses Neovim's native rename helper to preserve loaded buffers. Renaming a modified file saves its current contents under the new filename. Before requesting import edits, Explorer rejects existing targets, destinations occupied by loaded buffers, moves inside the source directory, and attempts to rename symbolic links. These checks also cover unopened source files and symlinked parent directories. The prompt accepts relative and absolute destinations and preserves spaces and literal `$` characters.
 
 Explorer deletion explicitly confirms discarding unsaved edits in affected buffers, including files inside a selected directory or reached through a symlinked parent. After successful deletion, those buffers close without disrupting the split layout. Deleting only a symlink keeps its target's buffers open. Canceling or a deletion error preserves their edits; further edits made while the confirmation is open require another confirmation.
 
 ## Diff the current file
 
-Run `:DiffHead` from a tracked file to compare its current buffer, including unsaved edits, with Git HEAD. A new tab shows the read-only committed version on the left and your live buffer on the right, with the source filetype on both sides. The comparison includes staged and unstaged edits because the baseline is HEAD, not the index.
+Run `:DiffHead` from a tracked file to compare its current buffer, including unsaved edits, with Git HEAD. A new tab shows the read-only committed version on the left and your live buffer on the right, with the source filetype on both sides. The comparison includes staged and unstaged edits. UTF-8 byte order marks stay out of the displayed text. For a symbolic link, open its target directly because Git stores the link's destination path.
 
 Both panes retain syntax/Treesitter and LSP semantic highlighting. The HEAD buffer gets separate instances of the live file's language servers, using the same project root, settings, launch configuration, and Python interpreter configuration. Each snapshot server sees the original filename with the HEAD text, so relative imports, hover, and definitions work without replacing the live server's document. Definitions within the historical file return to the HEAD buffer. HEAD diagnostics stay in that buffer, and formatting, rename, code actions, and server-applied workspace edits are blocked there.
 
@@ -120,16 +122,12 @@ Use `]c` / `[c` to move between changes, `K` for hover, `gd` for definitions, an
 
 Use `:Lazy restore` to restore plugin revisions from `lazy-lock.json`. Mason tools and compiled parsers have separate state and are not restored by that command.
 
-Run the local regression checks from this repository after installing plugins:
+## Testing
+
+After installing the plugins and the Python Treesitter parser, run the regression suite from this repository with one command.
 
 ```sh
-NVIM_LOG_FILE=/tmp/nvim-buffer-actions.log nvim --headless -u NONE -i NONE -l tests/buffer_actions.lua
-NVIM_LOG_FILE=/tmp/nvim-snacks-rename.log nvim --headless -u NONE -i NONE -l tests/snacks_rename.lua
-NVIM_LOG_FILE=/tmp/nvim-pyrefly-watchers.log nvim --headless -u NONE -i NONE -l tests/pyrefly_watchers.lua
-NVIM_LOG_FILE=/tmp/nvim-diff-head.log nvim --headless -u NONE -i NONE -l tests/diff_head.lua
-NVIM_LOG_FILE=/tmp/nvim-project-navigation.log nvim --headless -u NONE -i NONE -l tests/project_navigation.lua
-NVIM_LOG_FILE=/tmp/nvim-bigfile.log nvim --headless -u NONE -i NONE -l tests/bigfile.lua
-NVIM_LOG_FILE=/tmp/nvim-snacks-delete.log nvim --headless -u NONE -i NONE -l tests/snacks_delete.lua
-NVIM_LOG_FILE=/tmp/nvim-editing-workflows.log nvim --headless -i NONE '+luafile tests/editing_workflows.lua'
-TMUX=/tmp/nvim-terminal-test,0,0 NVIM_LOG_FILE=/tmp/nvim-terminal-test.log nvim --headless -i NONE '+luafile tests/terminal_navigation.lua'
+sh tests/run.sh
 ```
+
+The runner uses this checkout and your installed plugins with temporary Neovim state and caches. It stops on the first failure. Each Lua test lists its individual command at the top.

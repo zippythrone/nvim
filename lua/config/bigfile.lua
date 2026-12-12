@@ -1,5 +1,22 @@
 local M = {}
 
+function M.configure_buffer(ctx)
+  -- Snacks' default :NoMatchParen disables highlighting in every buffer.
+  -- Bound the search here while keeping pair navigation available.
+  local b = vim.b[ctx.buf]
+  b.matchparen_timeout = 10
+  b.matchparen_insert_timeout = 10
+  b.completion = false
+  b.snacks_indent = false
+  b.snacks_scope = false
+  Snacks.util.wo(0, { foldmethod = "manual", statuscolumn = "", conceallevel = 0 })
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(ctx.buf) and vim.bo[ctx.buf].filetype == "bigfile" then
+      vim.bo[ctx.buf].syntax = ctx.ft
+    end
+  end)
+end
+
 function M.setup()
   local opts = Snacks.config.get("bigfile", { size = 1.5 * 1024 * 1024, line_length = 1000 })
   if opts.enabled == false then

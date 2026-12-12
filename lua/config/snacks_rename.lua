@@ -5,6 +5,22 @@ local function fail(message)
   return false
 end
 
+-- Both a rename target and a new buffer can have missing parent directories.
+-- Resolve the existing part so paths through symlinks compare consistently.
+local function destination(path)
+  for parent in vim.fs.parents(path) do
+    if vim.uv.fs_lstat(parent) then
+      local entry = vim.uv.fs_stat(parent)
+      local resolved = vim.uv.fs_realpath(parent)
+      if not entry or entry.type ~= "directory" or not resolved then
+        return nil, parent
+      end
+      return vim.fs.joinpath(resolved, path:sub(#parent + 1))
+    end
+  end
+  return path
+end
+
 -- Check conflicts before asking servers to edit imports. The native helper also
 -- checks these immediately before moving the file.
 local function can_rename(from, to)
@@ -21,21 +37,22 @@ local function can_rename(from, to)
   if vim.uv.fs_lstat(to) then
     return fail("Target already exists: " .. to)
   end
-  for parent in vim.fs.parents(to) do
-    if vim.uv.fs_lstat(parent) then
-      local entry = vim.uv.fs_stat(parent)
-      if not entry or entry.type ~= "directory" then
-        return fail("Target parent is not a directory: " .. parent)
-      end
-      break
-    end
+  local target, invalid_parent = destination(to)
+  if not target then
+    return fail("Target parent is not a directory: " .. invalid_parent)
   end
+  if vim.startswith(target, source .. "/") then
+    return fail("Cannot move a directory inside itself: " .. to)
+  end
+  -- An unopened source can still collide with a new, unsaved destination.
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    local name = vim.api.nvim_buf_get_name(buf)
-    if vim.api.nvim_buf_is_loaded(buf) and (name == source or vim.startswith(name, source .. "/")) then
-      local target = vim.fn.bufnr(to .. name:sub(#source + 1))
-      if target >= 0 and vim.api.nvim_buf_is_loaded(target) then
-        return fail("Target already exists in a loaded buffer: " .. vim.api.nvim_buf_get_name(target))
+    if vim.api.nvim_buf_is_loaded(buf) then
+      local name = vim.api.nvim_buf_get_name(buf)
+      if name:sub(1, 1) == "/" and not vim.uv.fs_lstat(name) then
+        name = destination(name) or name
+      end
+      if name == target or vim.startswith(name, target .. "/") then
+        return fail("Target already exists in a loaded buffer: " .. name)
       end
     end
   end

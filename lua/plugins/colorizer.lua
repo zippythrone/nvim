@@ -1,7 +1,7 @@
 return {
   "catgoose/nvim-colorizer.lua",
   opts = {
-    filetypes = { "*" },
+    filetypes = { "*", "!bigfile" },
     options = {
       parsers = {
         -- Match the original plugin's named colors and 3/6-digit hex codes.

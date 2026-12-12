@@ -3,7 +3,7 @@ return {
   priority = 1000,
   lazy = false,
   opts = {
-    bigfile = { enabled = true },
+    bigfile = { enabled = true, setup = require("config.bigfile").configure_buffer },
     dashboard = { enabled = true },
     explorer = { enabled = true },
     indent = { enabled = true },

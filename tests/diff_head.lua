@@ -25,7 +25,10 @@ end
 git("init", "-q")
 local file = base .. "/module space [x].lua"
 vim.fn.writefile({ "local answer = 1" }, file)
-git("add", "--", file)
+local bom_file, link = base .. "/bom.lua", base .. "/link.lua"
+vim.fn.writefile({ "\239\187\191return 42" }, bom_file)
+assert(vim.uv.fs_symlink("bom.lua", link))
+git("add", "--", file, bom_file, link)
 git("-c", "user.name=DiffHead Test", "-c", "user.email=diff-head@example.invalid", "commit", "-qm", "fixture")
 vim.fn.writefile({ "local answer = 2" }, file)
 git("add", "--", file)
@@ -544,6 +547,27 @@ assert(#vim.lsp.get_clients({ bufnr = shared_head }) == 0)
 assert(servers[#servers].documents[vim.uri_from_bufnr(shared_source)] == "return 1\n")
 vim.api.nvim_buf_delete(shared_head, { force = true })
 assert(not shared_live:is_stopped())
+
+-- Git includes a UTF-8 BOM in the blob, while Neovim keeps it outside the text.
+vim.cmd.edit(bom_file)
+local bom_source = vim.api.nvim_get_current_buf()
+assert(vim.bo[bom_source].bomb)
+vim.cmd.DiffHead()
+assert(#vim.api.nvim_list_tabpages() == tab_count + 1)
+local bom_head = vim.fn.winbufnr(vim.fn.winnr("h"))
+assert(bom_head ~= bom_source and vim.bo[bom_head].bomb)
+equal(vim.api.nvim_buf_get_lines(bom_head, 0, -1, false), { "return 42" })
+assert(vim.fn.diff_hlID(1, 1) == 0, "A clean UTF-8 BOM file must not show a change")
+vim.cmd.tabclose()
+vim.api.nvim_buf_delete(bom_source, {})
+
+-- Git stores the link text, but Neovim edits the target contents.
+vim.cmd.edit(link)
+assert(vim.api.nvim_buf_get_name(0) == link)
+local before_link = #notices
+vim.cmd.DiffHead()
+assert(#vim.api.nvim_list_tabpages() == tab_count, "A symbolic link must not open a misleading diff")
+assert(#notices > before_link and notices[#notices]:find("target", 1, true))
 
 vim.cmd.edit(base .. "/untracked.lua")
 tab_count = #vim.api.nvim_list_tabpages()

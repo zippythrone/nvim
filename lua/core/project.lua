@@ -67,14 +67,7 @@ local markers = {
   "Makefile",
 }
 
----@param bufnr? integer
----@return string
-function M.root(bufnr)
-  bufnr = buffer(bufnr)
-  local path = M.path(bufnr)
-  if not path then
-    return normalize(vim.fn.getcwd())
-  end
+local function root_for(bufnr, path)
   local stat = vim.uv.fs_stat(path)
   local dir = stat and stat.type == "directory" and path or vim.fs.dirname(path)
   -- A .git file marks a linked worktree or submodule just as a directory does.
@@ -105,13 +98,23 @@ function M.root(bufnr)
 end
 
 ---@param bufnr? integer
----@return string?
+---@return string
+function M.root(bufnr)
+  bufnr = buffer(bufnr)
+  local path = M.path(bufnr)
+  return path and root_for(bufnr, path) or normalize(vim.fn.getcwd())
+end
+
+---@param bufnr? integer
+---@return string? relative_path, string? root
 function M.relative_path(bufnr)
+  bufnr = buffer(bufnr)
   local path = M.path(bufnr)
   if not path then
-    return nil
+    return nil, nil
   end
-  return relative(M.root(bufnr), path) or path
+  local root = root_for(bufnr, path)
+  return relative(root, path) or path, root
 end
 
 return M

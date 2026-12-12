@@ -43,11 +43,20 @@ local ok, err = xpcall(function()
   assert(project.relative_path() == "src/$HOME/100%/main.lua")
 
   local filename = dofile(original_cwd .. "/lua/plugins/lualine.lua").opts.sections.lualine_c[1]
+  local stat, lookups = vim.uv.fs_stat, 0
+  vim.uv.fs_stat = function(path, ...)
+    if path == repo .. "/.git" then
+      lookups = lookups + 1
+    end
+    return stat(path, ...)
+  end
   assert(filename() == "project space/src/$HOME/100%%/main.lua")
   assert(vim.api.nvim_eval_statusline(filename(), {}).str == "project space/src/$HOME/100%/main.lua")
   vim.bo.modified = true
   assert(filename():find("[+]", 1, true), "Statusline must retain modified state")
   vim.bo.modified = false
+  vim.uv.fs_stat = stat
+  assert(lookups == 1, "Statusline repeatedly scanned the same project root")
 
   local head = open("diffhead://900/HEAD" .. file, "nofile")
   vim.b[head].diffhead_source = source
@@ -58,8 +67,11 @@ local ok, err = xpcall(function()
   local worktree = fixture .. "/linked checkout"
   write(worktree .. "/.git", { "gitdir: " .. repo .. "/.git/worktrees/linked" })
   write(worktree .. "/src/main.lua", { "return 2" })
-  open(worktree .. "/src/main.lua")
+  local linked = open(worktree .. "/src/main.lua")
   assert(project.root() == worktree, "Linked checkouts use a .git file instead of a directory")
+  assert(filename() == "linked checkout/src/main.lua")
+  vim.api.nvim_buf_set_name(linked, repo .. "/renamed.lua")
+  assert(filename() == "project space/renamed.lua", "Renaming must update the statusline immediately")
 
   vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/oil.nvim")
   require("oil").setup()
@@ -72,8 +84,16 @@ local ok, err = xpcall(function()
   write(standalone .. "/deep/file.py", { "x = 1" })
   open(standalone .. "/deep/file.py")
   assert(project.root() == standalone .. "/deep", "Standalone files search their own directory")
+  assert(filename() == "deep/file.py")
   write(standalone .. "/pyproject.toml")
   assert(project.root() == standalone, "Language project markers are used outside Git")
+  local now = vim.uv.now
+  vim.uv.now = function()
+    return now() + 1000
+  end
+  local refreshed = filename()
+  vim.uv.now = now
+  assert(refreshed == "standalone/deep/file.py", "Statusline missed a new project marker")
   clients = {
     { config = { root_dir = fixture .. "/unrelated" } },
     {

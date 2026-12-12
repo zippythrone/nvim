@@ -84,6 +84,26 @@ assert(
     and request_count == 0
     and did_count == 0
 )
+-- Explorer can rename files that have never been opened. A new buffer at
+-- the destination is still a conflict, even through an alias of its parent.
+local alias = base .. "/alias"
+assert(vim.uv.fs_symlink(base, alias))
+local unopened = base .. "/unopened.txt"
+vim.fn.writefile({ "original" }, unopened)
+Snacks.rename.rename_file({ from = unopened, to = alias .. "/" .. vim.fs.basename(to) })
+assert(vim.uv.fs_stat(unopened) and not vim.uv.fs_stat(to), "Unopened source replaced a buffer's path")
+assert(request_count == 0 and did_count == 0 and vim.bo[target].modified)
+
+local package_dir = base .. "/pkg"
+vim.fn.mkdir(package_dir, "p")
+vim.fn.writefile({ "original" }, package_dir .. "/child.txt")
+local child = vim.fn.bufadd(alias .. "/destination/child.txt")
+vim.fn.bufload(child)
+vim.api.nvim_buf_set_lines(child, 0, -1, false, { "unsaved child" })
+Snacks.rename.rename_file({ from = package_dir, to = base .. "/destination" })
+assert(vim.uv.fs_stat(package_dir) and not vim.uv.fs_stat(base .. "/destination"))
+assert(request_count == 0 and did_count == 0 and vim.bo[child].modified)
+
 -- Server refusal and timeout retain source edits and emit no success notification.
 for _, failure in ipairs({ { err = { message = "refused" } }, false }) do
   from, to, buf = fixture()
@@ -131,6 +151,13 @@ Snacks.rename.rename_file({ from = from, to = to .. "/nested/child.txt" })
 assert(vim.uv.fs_stat(from) and vim.bo[buf].modified and request_count == 0 and did_count == 0)
 assert(vim.deep_equal(vim.api.nvim_buf_get_lines(import_buf, 0, -1, false), { "import old", "# unsaved" }))
 assert(vim.bo[import_buf].modified and vim.fn.readfile(importer)[1] == "import old")
+-- A move inside the source directory would fail after creating directories
+-- and editing imports. Reject it before contacting the server.
+for _, parent in ipairs({ package_dir, alias .. "/pkg" }) do
+  Snacks.rename.rename_file({ from = package_dir, to = parent .. "/new/subdir" })
+  assert(not vim.uv.fs_stat(package_dir .. "/new") and request_count == 0 and did_count == 0)
+  assert(vim.deep_equal(vim.api.nvim_buf_get_lines(import_buf, 0, -1, false), { "import old", "# unsaved" }))
+end
 response = {}
 -- Existing dangling symlinks are still destinations and must not be replaced.
 from, to, buf = fixture()
